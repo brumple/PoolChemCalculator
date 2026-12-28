@@ -12,6 +12,7 @@ import {
   calculateCSI,
   interpretCSI,
 } from '../utils/poolCalculations';
+import { parseNumber } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -29,33 +30,39 @@ export default function CSICalculator({ onBack }: Props) {
   const [interpretation, setInterpretation] = useState<string>('');
 
   const handleCalculate = () => {
-    const pHNum = parseFloat(pH);
-    const taNum = parseFloat(ta);
-    const chNum = parseFloat(ch);
-    const cyaNum = parseFloat(cya);
-    const tempNum = parseFloat(temperature);
-    const saltNum = parseFloat(salt) || 0;
-    const borateNum = parseFloat(borate) || 0;
+    const pHNum = parseNumber(pH);
+    const taNum = parseNumber(ta);
+    const chNum = parseNumber(ch);
+    const cyaNum = parseNumber(cya) ?? 0;
+    const tempNum = parseNumber(temperature);
+    const saltNum = parseNumber(salt) ?? 0;
+    const borateNum = parseNumber(borate) ?? 0;
 
-    if (!pHNum || !taNum || !chNum || !cyaNum || !tempNum) {
+    if (pHNum === null || taNum === null || chNum === null || tempNum === null) {
       Alert.alert('Error', 'Please fill in all required fields with valid numbers');
       return;
     }
 
-    if (pHNum <= 0 || taNum <= 0 || chNum <= 0 || cyaNum < 0 || tempNum <= 0) {
-      Alert.alert('Error', 'Please enter positive values');
+    if (taNum <= 0 || chNum <= 0 || cyaNum < 0 || saltNum < 0 || borateNum < 0) {
+      Alert.alert('Error', 'TA and CH must be above 0; other values 0 or more');
       return;
     }
 
     if (pHNum < 6 || pHNum > 9) {
-      Alert.alert('Warning', 'pH should typically be between 6.0 and 9.0');
+      Alert.alert('Error', 'pH must be between 6.0 and 9.0');
+      return;
     }
 
     if (tempNum < 32 || tempNum > 120) {
-      Alert.alert('Warning', 'Temperature should be between 32°F and 120°F');
+      Alert.alert('Error', 'Temperature must be between 32°F and 120°F');
+      return;
     }
 
     const csi = calculateCSI(pHNum, taNum, chNum, cyaNum, tempNum, saltNum, borateNum);
+    if (Number.isNaN(csi)) {
+      Alert.alert('Error', 'TA is too low for the entered CYA/borate level. Re-test TA and CYA.');
+      return;
+    }
     const interp = interpretCSI(csi);
     
     setResult(csi);
@@ -131,7 +138,7 @@ export default function CSICalculator({ onBack }: Props) {
         </View>
 
         <View style={styles.inputGroup}>
-          <Text style={styles.label}>Cyanuric Acid (ppm) *</Text>
+          <Text style={styles.label}>Cyanuric Acid (ppm)</Text>
           <TextInput
             style={styles.input}
             value={cya}
@@ -169,7 +176,7 @@ export default function CSICalculator({ onBack }: Props) {
         </View>
 
         <View style={styles.inputGroup}>
-          <Text style={styles.label}>Borate (ppm)</Text>
+          <Text style={styles.label}>Borate (ppm boron)</Text>
           <TextInput
             style={styles.input}
             value={borate}

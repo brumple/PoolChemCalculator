@@ -72,7 +72,7 @@ export default function PoolLog({ onBack }: Props) {
   };
 
   const renderMeasurement = (label: string, value: number | undefined, unit: string) => {
-    if (value === undefined) return null;
+    if (value == null) return null; // older entries may contain null
     return (
       <View style={styles.measurementItem}>
         <Text style={styles.measurementLabel}>{label}:</Text>
@@ -247,7 +247,7 @@ function AddLogModal({ visible, onClose, onSave }: AddLogModalProps) {
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={styles.modalContainer}>
         <View style={styles.modalHeader}>
           <TouchableOpacity onPress={onClose} style={styles.cancelButton}>

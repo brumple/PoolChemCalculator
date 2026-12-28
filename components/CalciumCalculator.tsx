@@ -19,7 +19,9 @@ import {
   saveTargetValue,
   savePoolLog,
   createLogEntry,
+  volumeInGallons,
 } from '../utils/storage';
+import { parseNumber } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -42,7 +44,7 @@ export default function CalciumCalculator({ onBack }: Props) {
       // Load pool settings
       const settings = await getPoolSettings();
       if (settings) {
-        setVolume(settings.volume.toString());
+        setVolume(Math.round(volumeInGallons(settings)).toString());
         // Map pool settings type to calcium calculator type
         if (settings.poolType === 'plaster' || settings.poolType === 'gunite') {
           setPoolType('plaster');
@@ -88,16 +90,21 @@ export default function CalciumCalculator({ onBack }: Props) {
   };
 
   const handleCalculate = () => {
-    const vol = parseFloat(volume);
-    const currentCHNum = parseFloat(currentCH);
-    const targetCHNum = parseFloat(targetCH);
+    const vol = parseNumber(volume);
+    const currentCHNum = parseNumber(currentCH);
+    const targetCHNum = parseNumber(targetCH);
 
-    if (!vol || !currentCHNum || !targetCHNum) {
+    if (vol === null || vol <= 0) {
+      Alert.alert('Pool Volume Needed', 'Set your pool volume in Pool Settings first.');
+      return;
+    }
+
+    if (currentCHNum === null || targetCHNum === null) {
       Alert.alert('Error', 'Please fill in all fields with valid numbers');
       return;
     }
 
-    if (vol <= 0 || currentCHNum < 0 || targetCHNum < 0) {
+    if (currentCHNum < 0 || targetCHNum <= 0) {
       Alert.alert('Error', 'Please enter positive values');
       return;
     }
@@ -131,8 +138,8 @@ export default function CalciumCalculator({ onBack }: Props) {
     if (!result) return;
 
     try {
-      const currentCHNum = parseFloat(currentCH);
-      const targetCHNum = parseFloat(targetCH);
+      const currentCHNum = parseNumber(currentCH) ?? undefined;
+      const targetCHNum = parseNumber(targetCH);
 
       const logEntry = createLogEntry(
         {
@@ -236,7 +243,7 @@ export default function CalciumCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Calcium Hardness Levels</Text>
         
-        {currentCH && (
+        {!!currentCH && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               📊 Current CH auto-filled from latest log entry
@@ -255,7 +262,7 @@ export default function CalciumCalculator({ onBack }: Props) {
           />
         </View>
 
-        {targetCH && (
+        {!!targetCH && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               🎯 Target auto-saved and will be remembered
@@ -320,7 +327,7 @@ export default function CalciumCalculator({ onBack }: Props) {
         <Text style={styles.calculateButtonText}>Calculate Calcium Adjustment</Text>
       </TouchableOpacity>
 
-      {result && (
+      {!!result && (
         <View style={styles.resultCard}>
           <Text style={styles.resultTitle}>🧊 {result.chemical}</Text>
           <Text style={styles.resultAmount}>

@@ -19,7 +19,9 @@ import {
   saveTargetValue,
   savePoolLog,
   createLogEntry,
+  volumeInGallons,
 } from '../utils/storage';
+import { parseNumber } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -41,7 +43,7 @@ export default function AlkalinityCalculator({ onBack }: Props) {
       // Load pool settings
       const settings = await getPoolSettings();
       if (settings) {
-        setVolume(settings.volume.toString());
+        setVolume(Math.round(volumeInGallons(settings)).toString());
       }
 
       // Load latest measurements
@@ -79,16 +81,21 @@ export default function AlkalinityCalculator({ onBack }: Props) {
   };
 
   const handleCalculate = () => {
-    const vol = parseFloat(volume);
-    const currentTANum = parseFloat(currentTA);
-    const targetTANum = parseFloat(targetTA);
+    const vol = parseNumber(volume);
+    const currentTANum = parseNumber(currentTA);
+    const targetTANum = parseNumber(targetTA);
 
-    if (!vol || !currentTANum || !targetTANum) {
+    if (vol === null || vol <= 0) {
+      Alert.alert('Pool Volume Needed', 'Set your pool volume in Pool Settings first.');
+      return;
+    }
+
+    if (currentTANum === null || targetTANum === null) {
       Alert.alert('Error', 'Please fill in all fields with valid numbers');
       return;
     }
 
-    if (vol <= 0 || currentTANum < 0 || targetTANum < 0) {
+    if (currentTANum < 0 || targetTANum <= 0) {
       Alert.alert('Error', 'Please enter positive values');
       return;
     }
@@ -115,8 +122,8 @@ export default function AlkalinityCalculator({ onBack }: Props) {
     if (!result) return;
 
     try {
-      const currentTANum = parseFloat(currentTA);
-      const targetTANum = parseFloat(targetTA);
+      const currentTANum = parseNumber(currentTA) ?? undefined;
+      const targetTANum = parseNumber(targetTA);
 
       const logEntry = createLogEntry(
         {
@@ -170,7 +177,7 @@ export default function AlkalinityCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Alkalinity Levels</Text>
         
-        {currentTA && (
+        {!!currentTA && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               📊 Current TA auto-filled from latest log entry
@@ -189,7 +196,7 @@ export default function AlkalinityCalculator({ onBack }: Props) {
           />
         </View>
 
-        {targetTA && (
+        {!!targetTA && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               🎯 Target auto-saved and will be remembered
@@ -225,7 +232,7 @@ export default function AlkalinityCalculator({ onBack }: Props) {
         <Text style={styles.calculateButtonText}>Calculate Alkalinity Adjustment</Text>
       </TouchableOpacity>
 
-      {result && (
+      {!!result && (
         <View style={styles.resultCard}>
           <Text style={styles.resultTitle}>🔬 {result.chemical}</Text>
           {result.amount > 0 ? (

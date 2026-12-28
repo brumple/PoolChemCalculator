@@ -20,7 +20,9 @@ import {
   saveTargetValue,
   savePoolLog,
   createLogEntry,
+  volumeInGallons,
 } from '../utils/storage';
+import { parseNumber } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -31,6 +33,8 @@ export default function PHCalculator({ onBack }: Props) {
   const [currentPH, setCurrentPH] = useState('');
   const [targetPH, setTargetPH] = useState('');
   const [currentTA, setCurrentTA] = useState('');
+  const [cya, setCya] = useState('');
+  const [acidStrength, setAcidStrength] = useState('31.45');
   const [result, setResult] = useState<ChemicalAddition | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -43,7 +47,7 @@ export default function PHCalculator({ onBack }: Props) {
       // Load pool settings
       const settings = await getPoolSettings();
       if (settings) {
-        setVolume(settings.volume.toString());
+        setVolume(Math.round(volumeInGallons(settings)).toString());
       }
 
       // Load latest measurements
@@ -53,6 +57,9 @@ export default function PHCalculator({ onBack }: Props) {
       }
       if (latestMeasurements.ta !== undefined) {
         setCurrentTA(latestMeasurements.ta.toString());
+      }
+      if (latestMeasurements.cya !== undefined) {
+        setCya(latestMeasurements.cya.toString());
       }
 
       // Load target values
@@ -84,34 +91,42 @@ export default function PHCalculator({ onBack }: Props) {
   };
 
   const handleCalculate = () => {
-    const vol = parseFloat(volume);
-    const currentPHNum = parseFloat(currentPH);
-    const targetPHNum = parseFloat(targetPH);
-    const currentTANum = parseFloat(currentTA);
+    const vol = parseNumber(volume);
+    const currentPHNum = parseNumber(currentPH);
+    const targetPHNum = parseNumber(targetPH);
+    const currentTANum = parseNumber(currentTA);
+    const cyaNum = parseNumber(cya) ?? 0;
+    const acidStrengthNum = parseNumber(acidStrength);
 
-    if (!vol || !currentPHNum || !targetPHNum || !currentTANum) {
+    if (vol === null || vol <= 0) {
+      Alert.alert('Pool Volume Needed', 'Set your pool volume in Pool Settings first.');
+      return;
+    }
+
+    if (currentPHNum === null || targetPHNum === null || currentTANum === null || acidStrengthNum === null) {
       Alert.alert('Error', 'Please fill in all fields with valid numbers');
       return;
     }
 
-    if (vol <= 0 || currentPHNum <= 0 || targetPHNum <= 0 || currentTANum <= 0) {
-      Alert.alert('Error', 'Please enter positive values');
+    if (currentPHNum < 6 || currentPHNum > 9 || targetPHNum < 6 || targetPHNum > 9) {
+      Alert.alert('Error', 'pH values must be between 6.0 and 9.0');
       return;
     }
 
-    if (currentPHNum < 6 || currentPHNum > 9 || targetPHNum < 6 || targetPHNum > 9) {
-      Alert.alert('Warning', 'pH values should typically be between 6.0 and 9.0');
+    if (currentTANum <= 0 || cyaNum < 0 || acidStrengthNum <= 0 || acidStrengthNum > 40) {
+      Alert.alert('Error', 'TA must be above 0, CYA 0 or more, and acid strength between 0 and 40%');
+      return;
     }
 
     let calculation: ChemicalAddition;
     
     if (currentPHNum > targetPHNum) {
       // Need to lower pH with acid
-      calculation = calculateAcidForPH(currentPHNum, targetPHNum, vol, currentTANum);
+      calculation = calculateAcidForPH(currentPHNum, targetPHNum, vol, currentTANum, cyaNum, acidStrengthNum);
     } else {
       // Need to raise pH with soda ash
-      calculation = calculateSodaAshForPH(currentPHNum, targetPHNum, vol, currentTANum);
-        }
+      calculation = calculateSodaAshForPH(currentPHNum, targetPHNum, vol, currentTANum, cyaNum);
+    }
 
     setResult(calculation);
   };
@@ -120,14 +135,16 @@ export default function PHCalculator({ onBack }: Props) {
     if (!result) return;
 
     try {
-      const currentPHNum = parseFloat(currentPH);
-      const targetPHNum = parseFloat(targetPH);
-      const currentTANum = parseFloat(currentTA);
+      const currentPHNum = parseNumber(currentPH) ?? undefined;
+      const targetPHNum = parseNumber(targetPH);
+      const currentTANum = parseNumber(currentTA) ?? undefined;
+      const cyaNum = parseNumber(cya) ?? undefined;
 
       const logEntry = createLogEntry(
         {
           ph: currentPHNum,
           ta: currentTANum,
+          cya: cyaNum,
         },
         result.amount > 0 ? [{
           chemical: result.chemical,
@@ -175,7 +192,7 @@ export default function PHCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Current pH Level</Text>
         
-        {currentPH && (
+        {!!currentPH && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               📊 Current pH auto-filled from latest log entry
@@ -198,7 +215,7 @@ export default function PHCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Total Alkalinity for pH Calculation</Text>
         
-        {currentTA && (
+        {!!currentTA && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               📊 Current TA auto-filled from latest log entry
@@ -217,12 +234,36 @@ export default function PHCalculator({ onBack }: Props) {
           />
           <Text style={styles.hint}>Higher TA requires more chemicals to adjust pH</Text>
         </View>
+
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>Current CYA (ppm)</Text>
+          <TextInput
+            style={styles.input}
+            value={cya}
+            onChangeText={setCya}
+            keyboardType="numeric"
+            placeholder="e.g., 40 (leave blank if 0)"
+          />
+          <Text style={styles.hint}>CYA adds buffering, so more acid is needed</Text>
+        </View>
+
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>Muriatic Acid Strength (%)</Text>
+          <TextInput
+            style={styles.input}
+            value={acidStrength}
+            onChangeText={setAcidStrength}
+            keyboardType="numeric"
+            placeholder="31.45"
+          />
+          <Text style={styles.hint}>Common strengths: 31.45% (standard), 14.5% (low-fume)</Text>
+        </View>
       </View>
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Target pH Level</Text>
 
-        {targetPH && (
+        {!!targetPH && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               🎯 Target auto-saved and will be remembered
@@ -250,7 +291,7 @@ export default function PHCalculator({ onBack }: Props) {
         <Text style={styles.calculateButtonText}>Calculate pH Adjustment</Text>
       </TouchableOpacity>
 
-      {result && (
+      {!!result && (
         <View style={styles.resultCard}>
           <Text style={styles.resultTitle}>⚖️ {result.chemical}</Text>
           <Text style={styles.resultAmount}>

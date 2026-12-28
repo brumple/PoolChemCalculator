@@ -39,6 +39,16 @@ export interface LogEntry {
   notes?: string;
 }
 
+const LITERS_PER_GALLON = 3.78541;
+
+// Pool volume in US gallons (all calculations use gallons).
+export function volumeInGallons(settings: PoolSettings): number {
+  return settings.units === 'liters' ? settings.volume / LITERS_PER_GALLON : settings.volume;
+}
+
+const isValidNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
 const POOL_SETTINGS_KEY = 'pool_settings';
 const POOL_LOGS_KEY = 'pool_logs';
 const TARGET_VALUES_KEY = 'target_values';
@@ -98,15 +108,20 @@ export async function deletePoolLog(logId: string): Promise<void> {
   }
 }
 
-// Get latest measurements for prefilling
+// Get the most recent value of each measurement, for prefilling
 export async function getLatestMeasurements(): Promise<LogEntry['measurements']> {
   try {
-    const logs = await getPoolLogs();
-    if (logs.length === 0) return {};
-    
-    // Get the most recent log with measurements
-    const latestLog = logs.find(log => Object.keys(log.measurements).length > 0);
-    return latestLog?.measurements || {};
+    const logs = await getPoolLogs(); // newest first
+    const latest: LogEntry['measurements'] = {};
+    for (const log of logs) {
+      for (const [key, value] of Object.entries(log.measurements ?? {})) {
+        const field = key as keyof LogEntry['measurements'];
+        if (latest[field] === undefined && isValidNumber(value)) {
+          latest[field] = value;
+        }
+      }
+    }
+    return latest;
   } catch (error) {
     console.error('Error getting latest measurements:', error);
     return {};
@@ -120,11 +135,15 @@ export function createLogEntry(
   notes?: string
 ): LogEntry {
   const now = new Date();
+  // Drop empty/invalid readings (NaN would be stored as null)
+  const validMeasurements = Object.fromEntries(
+    Object.entries(measurements).filter(([, value]) => isValidNumber(value))
+  ) as LogEntry['measurements'];
   return {
-    id: `log_${now.getTime()}_${Math.random().toString(36).substr(2, 9)}`,
+    id: `log_${now.getTime()}_${Math.random().toString(36).slice(2, 11)}`,
     date: now.toLocaleDateString(),
     timestamp: now.getTime(),
-    measurements,
+    measurements: validMeasurements,
     additions,
     notes,
   };

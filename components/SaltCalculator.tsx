@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import {
   calculateSalt,
   ChemicalAddition,
 } from '../utils/poolCalculations';
+import { getPoolSettings, getLatestMeasurements, volumeInGallons } from '../utils/storage';
+import { parseNumber } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -24,17 +26,30 @@ export default function SaltCalculator({ onBack }: Props) {
   const [generatorModel, setGeneratorModel] = useState('');
   const [result, setResult] = useState<ChemicalAddition | null>(null);
 
-  const handleCalculate = () => {
-    const vol = parseFloat(volume);
-    const currentSaltNum = parseFloat(currentSalt);
-    const targetSaltNum = parseFloat(targetSalt);
+  useEffect(() => {
+    (async () => {
+      const settings = await getPoolSettings();
+      if (settings) {
+        setVolume(Math.round(volumeInGallons(settings)).toString());
+      }
+      const latest = await getLatestMeasurements();
+      if (latest.salt !== undefined) {
+        setCurrentSalt(latest.salt.toString());
+      }
+    })().catch((error) => console.error('Error loading initial data:', error));
+  }, []);
 
-    if (!vol || !currentSaltNum || !targetSaltNum) {
+  const handleCalculate = () => {
+    const vol = parseNumber(volume);
+    const currentSaltNum = parseNumber(currentSalt);
+    const targetSaltNum = parseNumber(targetSalt);
+
+    if (vol === null || currentSaltNum === null || targetSaltNum === null) {
       Alert.alert('Error', 'Please fill in all fields with valid numbers');
       return;
     }
 
-    if (vol <= 0 || currentSaltNum < 0 || targetSaltNum < 0) {
+    if (vol <= 0 || currentSaltNum < 0 || targetSaltNum <= 0) {
       Alert.alert('Error', 'Please enter positive values');
       return;
     }

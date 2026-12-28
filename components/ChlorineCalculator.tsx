@@ -21,7 +21,9 @@ import {
   saveTargetValue,
   savePoolLog,
   createLogEntry,
+  volumeInGallons,
 } from '../utils/storage';
+import { parseNumber } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -45,7 +47,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
       // Load pool settings
       const settings = await getPoolSettings();
       if (settings) {
-        setVolume(settings.volume.toString());
+        setVolume(Math.round(volumeInGallons(settings)).toString());
       }
 
       // Load latest measurements
@@ -84,18 +86,23 @@ export default function ChlorineCalculator({ onBack }: Props) {
   };
 
   const handleCalculate = () => {
-    const vol = parseFloat(volume);
-    const currentFCNum = parseFloat(currentFC);
-    const targetFCNum = parseFloat(targetFC);
-    const bleachStrengthNum = parseFloat(bleachStrength);
+    const vol = parseNumber(volume);
+    const currentFCNum = parseNumber(currentFC);
+    const targetFCNum = parseNumber(targetFC);
+    const bleachStrengthNum = parseNumber(bleachStrength);
 
-    if (!vol || !currentFCNum || targetFCNum === undefined || !bleachStrengthNum) {
+    if (vol === null || vol <= 0) {
+      Alert.alert('Pool Volume Needed', 'Set your pool volume in Pool Settings first.');
+      return;
+    }
+
+    if (currentFCNum === null || targetFCNum === null || bleachStrengthNum === null) {
       Alert.alert('Error', 'Please fill in all fields with valid numbers');
       return;
     }
 
-    if (vol <= 0 || currentFCNum < 0 || targetFCNum < 0 || bleachStrengthNum <= 0) {
-      Alert.alert('Error', 'Please enter positive values');
+    if (currentFCNum < 0 || targetFCNum < 0 || bleachStrengthNum <= 0 || bleachStrengthNum > 15) {
+      Alert.alert('Error', 'FC values must be 0 or more, and bleach strength between 0 and 15%');
       return;
     }
 
@@ -112,9 +119,9 @@ export default function ChlorineCalculator({ onBack }: Props) {
     if (!result) return;
 
     try {
-      const currentFCNum = parseFloat(currentFC);
-      const targetFCNum = parseFloat(targetFC);
-      const cyaNum = parseFloat(cya);
+      const currentFCNum = parseNumber(currentFC) ?? undefined;
+      const targetFCNum = parseNumber(targetFC);
+      const cyaNum = parseNumber(cya) ?? undefined;
 
       const logEntry = createLogEntry(
         {
@@ -142,33 +149,36 @@ export default function ChlorineCalculator({ onBack }: Props) {
     }
   };
 
-  const handleGetRecommendedFC = () => {
-    const cyaNum = parseFloat(cya);
-    if (!cyaNum || cyaNum < 0) {
-      Alert.alert('Error', 'Please enter a valid CYA level');
-      return;
+  const getCyaInput = (): number | null => {
+    const cyaNum = parseNumber(cya);
+    if (cyaNum === null || cyaNum < 0) {
+      Alert.alert('Error', 'Please enter a valid CYA level (0 or more)');
+      return null;
     }
+    return cyaNum;
+  };
+
+  const handleGetRecommendedFC = () => {
+    const cyaNum = getCyaInput();
+    if (cyaNum === null) return;
 
     const recommended = getRecommendedFC(cyaNum);
-    handleTargetFCChange(recommended.min.toString());
+    handleTargetFCChange(recommended.target.toString());
     Alert.alert(
-      'Recommended FC Range',
-      `For CYA ${cyaNum} ppm:\nMinimum: ${recommended.min} ppm\nMaximum: ${recommended.max} ppm\n\nSetting target to minimum level.`
+      'Recommended FC',
+      `For CYA ${cyaNum} ppm:\nMinimum: ${recommended.min} ppm\nTarget: ${recommended.target} ppm\nShock: ${getShockLevel(cyaNum)} ppm\n\nSetting target FC to ${recommended.target} ppm.`
     );
   };
 
   const handleGetShockLevel = () => {
-    const cyaNum = parseFloat(cya);
-    if (!cyaNum || cyaNum < 0) {
-      Alert.alert('Error', 'Please enter a valid CYA level');
-      return;
-    }
+    const cyaNum = getCyaInput();
+    if (cyaNum === null) return;
 
     const shock = getShockLevel(cyaNum);
     handleTargetFCChange(shock.toString());
     Alert.alert(
       'Shock Level',
-      `For CYA ${cyaNum} ppm:\nShock level: ${shock} ppm\n\nSetting target to shock level.`
+      `For CYA ${cyaNum} ppm:\nShock level: ${shock} ppm\n\nHold FC at this level until the overnight CC test is 0.5 ppm or less and the water is clear.`
     );
   };
 
@@ -193,7 +203,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>CYA Level for FC Recommendations</Text>
         
-        {cya && (
+        {!!cya && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               📊 CYA auto-filled from latest log entry
@@ -225,7 +235,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Chlorine Levels</Text>
         
-        {(currentFC || cya) && (
+        {!!(currentFC || cya) && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               📊 Values auto-filled from latest log entry
@@ -244,7 +254,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
           />
         </View>
 
-        {targetFC && (
+        {!!targetFC && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
               🎯 Target auto-saved and will be remembered
@@ -280,7 +290,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
         <Text style={styles.calculateButtonText}>Calculate Chlorine Addition</Text>
       </TouchableOpacity>
 
-      {result && (
+      {!!result && (
         <View style={styles.resultCard}>
           <Text style={styles.resultTitle}>💧 {result.chemical}</Text>
           <Text style={styles.resultAmount}>
