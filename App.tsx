@@ -6,9 +6,9 @@ import {
   View,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   Alert,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import ChlorineCalculator from './components/ChlorineCalculator';
 import PHCalculator from './components/PHCalculator';
 import AlkalinityCalculator from './components/AlkalinityCalculator';
@@ -171,10 +171,12 @@ export default function App() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      {renderCalculator()}
-      <StatusBar style="dark" />
-    </SafeAreaView>
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.safeArea}>
+        {renderCalculator()}
+        <StatusBar style="dark" />
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
