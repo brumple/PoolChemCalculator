@@ -12,7 +12,7 @@ import {
   calculateCSI,
   interpretCSI,
 } from '../utils/poolCalculations';
-import { parseNumber } from '../utils/parse';
+import { parseNumber, parseOptional, firstRangeError } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -29,32 +29,38 @@ export default function CSICalculator({ onBack }: Props) {
   const [result, setResult] = useState<number | null>(null);
   const [interpretation, setInterpretation] = useState<string>('');
 
+  // Any input change clears the result
+  const edit = (setter: (value: string) => void) => (value: string) => {
+    setter(value);
+    setResult(null);
+  };
+
   const handleCalculate = () => {
     const pHNum = parseNumber(pH);
     const taNum = parseNumber(ta);
     const chNum = parseNumber(ch);
-    const cyaNum = parseNumber(cya) ?? 0;
+    const cyaNum = parseOptional(cya, 0);
     const tempNum = parseNumber(temperature);
-    const saltNum = parseNumber(salt) ?? 0;
-    const borateNum = parseNumber(borate) ?? 0;
+    const saltNum = parseOptional(salt, 0);
+    const borateNum = parseOptional(borate, 0);
 
-    if (pHNum === null || taNum === null || chNum === null || tempNum === null) {
-      Alert.alert('Error', 'Please fill in all required fields with valid numbers');
+    const error = firstRangeError([
+      ['ph', pHNum],
+      ['ta', taNum],
+      ['ch', chNum],
+      ['cya', cyaNum],
+      ['temperature', tempNum],
+      ['salt', saltNum],
+      ['borate', borateNum],
+    ]);
+    if (error || pHNum === null || taNum === null || chNum === null || cyaNum === null ||
+        tempNum === null || saltNum === null || borateNum === null) {
+      Alert.alert('Check Your Inputs', error ?? 'Please fill in all required fields.');
       return;
     }
 
-    if (taNum <= 0 || chNum <= 0 || cyaNum < 0 || saltNum < 0 || borateNum < 0) {
-      Alert.alert('Error', 'TA and CH must be above 0; other values 0 or more');
-      return;
-    }
-
-    if (pHNum < 6 || pHNum > 9) {
-      Alert.alert('Error', 'pH must be between 6.0 and 9.0');
-      return;
-    }
-
-    if (tempNum < 32 || tempNum > 120) {
-      Alert.alert('Error', 'Temperature must be between 32°F and 120°F');
+    if (taNum <= 0 || chNum <= 0) {
+      Alert.alert('Check Your Inputs', 'TA and calcium hardness must be above 0 to calculate CSI.');
       return;
     }
 
@@ -78,6 +84,7 @@ export default function CSICalculator({ onBack }: Props) {
   };
 
   const setTypicalValues = () => {
+    setResult(null);
     setPH('7.5');
     setTA('80');
     setCH('300');
@@ -109,7 +116,7 @@ export default function CSICalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={pH}
-            onChangeText={setPH}
+            onChangeText={edit(setPH)}
             keyboardType="numeric"
             placeholder="e.g., 7.5"
           />
@@ -120,7 +127,7 @@ export default function CSICalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={ta}
-            onChangeText={setTA}
+            onChangeText={edit(setTA)}
             keyboardType="numeric"
             placeholder="e.g., 80"
           />
@@ -131,7 +138,7 @@ export default function CSICalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={ch}
-            onChangeText={setCH}
+            onChangeText={edit(setCH)}
             keyboardType="numeric"
             placeholder="e.g., 300"
           />
@@ -142,7 +149,7 @@ export default function CSICalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={cya}
-            onChangeText={setCYA}
+            onChangeText={edit(setCYA)}
             keyboardType="numeric"
             placeholder="e.g., 50"
           />
@@ -153,7 +160,7 @@ export default function CSICalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={temperature}
-            onChangeText={setTemperature}
+            onChangeText={edit(setTemperature)}
             keyboardType="numeric"
             placeholder="e.g., 85"
           />
@@ -168,7 +175,7 @@ export default function CSICalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={salt}
-            onChangeText={setSalt}
+            onChangeText={edit(setSalt)}
             keyboardType="numeric"
             placeholder="0 (for non-salt pools)"
           />
@@ -180,7 +187,7 @@ export default function CSICalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={borate}
-            onChangeText={setBorate}
+            onChangeText={edit(setBorate)}
             keyboardType="numeric"
             placeholder="0 (if not using borates)"
           />

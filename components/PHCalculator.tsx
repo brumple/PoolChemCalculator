@@ -21,8 +21,9 @@ import {
   savePoolLog,
   createLogEntry,
   volumeInGallons,
+  LogEntry,
 } from '../utils/storage';
-import { parseNumber } from '../utils/parse';
+import { parseNumber, parseOptional, firstRangeError } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -38,6 +39,17 @@ export default function PHCalculator({ onBack }: Props) {
   const [result, setResult] = useState<ChemicalAddition | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Readings prefilled from the log; the notice shows only while a field still holds one
+  const [prefill, setPrefill] = useState<LogEntry['measurements']>({});
+  const prefilled = (key: keyof LogEntry['measurements'], value: string) =>
+    prefill[key] !== undefined && value === String(prefill[key]);
+
+  // Any input change clears the result, so a saved log entry always matches its inputs
+  const edit = (setter: (value: string) => void) => (value: string) => {
+    setter(value);
+    setResult(null);
+  };
+
   useEffect(() => {
     loadInitialData();
   }, []);
@@ -52,6 +64,7 @@ export default function PHCalculator({ onBack }: Props) {
 
       // Load latest measurements
       const latestMeasurements = await getLatestMeasurements();
+      setPrefill(latestMeasurements);
       if (latestMeasurements.ph !== undefined) {
         setCurrentPH(latestMeasurements.ph.toString());
       }
@@ -80,8 +93,9 @@ export default function PHCalculator({ onBack }: Props) {
     setTargetPH(value);
     
     // Save target value automatically
-    const numValue = parseFloat(value);
-    if (!isNaN(numValue) && numValue > 0) {
+    setResult(null);
+    const numValue = parseNumber(value);
+    if (numValue !== null && numValue > 0) {
       try {
         await saveTargetValue('ph', numValue);
       } catch (error) {
@@ -95,26 +109,24 @@ export default function PHCalculator({ onBack }: Props) {
     const currentPHNum = parseNumber(currentPH);
     const targetPHNum = parseNumber(targetPH);
     const currentTANum = parseNumber(currentTA);
-    const cyaNum = parseNumber(cya) ?? 0;
+    const cyaNum = parseOptional(cya, 0);
     const acidStrengthNum = parseNumber(acidStrength);
 
-    if (vol === null || vol <= 0) {
+    if (vol === null) {
       Alert.alert('Pool Volume Needed', 'Set your pool volume in Pool Settings first.');
       return;
     }
 
-    if (currentPHNum === null || targetPHNum === null || currentTANum === null || acidStrengthNum === null) {
-      Alert.alert('Error', 'Please fill in all fields with valid numbers');
-      return;
-    }
-
-    if (currentPHNum < 6 || currentPHNum > 9 || targetPHNum < 6 || targetPHNum > 9) {
-      Alert.alert('Error', 'pH values must be between 6.0 and 9.0');
-      return;
-    }
-
-    if (currentTANum <= 0 || cyaNum < 0 || acidStrengthNum <= 0 || acidStrengthNum > 40) {
-      Alert.alert('Error', 'TA must be above 0, CYA 0 or more, and acid strength between 0 and 40%');
+    const error = firstRangeError([
+      ['volume', vol],
+      ['ph', currentPHNum],
+      ['ph', targetPHNum],
+      ['ta', currentTANum],
+      ['cya', cyaNum],
+      ['acid', acidStrengthNum],
+    ]);
+    if (error || currentPHNum === null || targetPHNum === null || currentTANum === null || cyaNum === null || acidStrengthNum === null) {
+      Alert.alert('Check Your Inputs', error ?? 'Please fill in all fields.');
       return;
     }
 
@@ -128,6 +140,11 @@ export default function PHCalculator({ onBack }: Props) {
       calculation = calculateSodaAshForPH(currentPHNum, targetPHNum, vol, currentTANum, cyaNum);
     }
 
+    if (calculation.error) {
+      Alert.alert('Check Your Readings', calculation.error);
+      setResult(null);
+      return;
+    }
     setResult(calculation);
   };
 
@@ -192,10 +209,10 @@ export default function PHCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Current pH Level</Text>
         
-        {!!currentPH && (
+        {prefilled('ph', currentPH) && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
-              📊 Current pH auto-filled from latest log entry
+              📊 Current pH auto-filled from your recent log
             </Text>
           </View>
         )}
@@ -205,7 +222,7 @@ export default function PHCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={currentPH}
-            onChangeText={setCurrentPH}
+            onChangeText={edit(setCurrentPH)}
             keyboardType="numeric"
             placeholder="e.g., 7.8"
           />
@@ -215,10 +232,10 @@ export default function PHCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Total Alkalinity for pH Calculation</Text>
         
-        {!!currentTA && (
+        {prefilled('ta', currentTA) && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
-              📊 Current TA auto-filled from latest log entry
+              📊 Current TA auto-filled from your recent log
             </Text>
           </View>
         )}
@@ -228,7 +245,7 @@ export default function PHCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={currentTA}
-            onChangeText={setCurrentTA}
+            onChangeText={edit(setCurrentTA)}
             keyboardType="numeric"
             placeholder="e.g., 100"
           />
@@ -240,7 +257,7 @@ export default function PHCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={cya}
-            onChangeText={setCya}
+            onChangeText={edit(setCya)}
             keyboardType="numeric"
             placeholder="e.g., 40 (leave blank if 0)"
           />
@@ -252,7 +269,7 @@ export default function PHCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={acidStrength}
-            onChangeText={setAcidStrength}
+            onChangeText={edit(setAcidStrength)}
             keyboardType="numeric"
             placeholder="31.45"
           />
@@ -319,7 +336,7 @@ export default function PHCalculator({ onBack }: Props) {
           • Test pH daily, especially in hot weather{'\n'}
           • Add acid slowly to deep end with pump running{'\n'}
           • Never add water to acid - always acid to water{'\n'}
-          • Wait 4-6 hours before retesting after adjustment{'\n'}
+          • Retest after 30 minutes of circulation before adding more{'\n'}
           • High pH reduces chlorine effectiveness{'\n'}
           • Low pH can damage equipment and irritate skin
         </Text>

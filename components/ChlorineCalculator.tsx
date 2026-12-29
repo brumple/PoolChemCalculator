@@ -22,8 +22,9 @@ import {
   savePoolLog,
   createLogEntry,
   volumeInGallons,
+  LogEntry,
 } from '../utils/storage';
-import { parseNumber } from '../utils/parse';
+import { parseNumber, firstRangeError } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -37,6 +38,17 @@ export default function ChlorineCalculator({ onBack }: Props) {
   const [bleachStrength, setBleachStrength] = useState('6');
   const [result, setResult] = useState<ChemicalAddition | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Readings prefilled from the log; the notice shows only while a field still holds one
+  const [prefill, setPrefill] = useState<LogEntry['measurements']>({});
+  const prefilled = (key: keyof LogEntry['measurements'], value: string) =>
+    prefill[key] !== undefined && value === String(prefill[key]);
+
+  // Any input change clears the result, so a saved log entry always matches its inputs
+  const edit = (setter: (value: string) => void) => (value: string) => {
+    setter(value);
+    setResult(null);
+  };
 
   useEffect(() => {
     loadInitialData();
@@ -52,6 +64,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
 
       // Load latest measurements
       const latestMeasurements = await getLatestMeasurements();
+      setPrefill(latestMeasurements);
       if (latestMeasurements.fc !== undefined) {
         setCurrentFC(latestMeasurements.fc.toString());
       }
@@ -75,8 +88,9 @@ export default function ChlorineCalculator({ onBack }: Props) {
     setTargetFC(value);
     
     // Save target value automatically
-    const numValue = parseFloat(value);
-    if (!isNaN(numValue) && numValue > 0) {
+    setResult(null);
+    const numValue = parseNumber(value);
+    if (numValue !== null && numValue > 0) {
       try {
         await saveTargetValue('fc', numValue);
       } catch (error) {
@@ -91,18 +105,19 @@ export default function ChlorineCalculator({ onBack }: Props) {
     const targetFCNum = parseNumber(targetFC);
     const bleachStrengthNum = parseNumber(bleachStrength);
 
-    if (vol === null || vol <= 0) {
+    if (vol === null) {
       Alert.alert('Pool Volume Needed', 'Set your pool volume in Pool Settings first.');
       return;
     }
 
-    if (currentFCNum === null || targetFCNum === null || bleachStrengthNum === null) {
-      Alert.alert('Error', 'Please fill in all fields with valid numbers');
-      return;
-    }
-
-    if (currentFCNum < 0 || targetFCNum < 0 || bleachStrengthNum <= 0 || bleachStrengthNum > 15) {
-      Alert.alert('Error', 'FC values must be 0 or more, and bleach strength between 0 and 15%');
+    const error = firstRangeError([
+      ['volume', vol],
+      ['fc', currentFCNum],
+      ['fc', targetFCNum],
+      ['bleach', bleachStrengthNum],
+    ]);
+    if (error || currentFCNum === null || targetFCNum === null || bleachStrengthNum === null) {
+      Alert.alert('Check Your Inputs', error ?? 'Please fill in all fields.');
       return;
     }
 
@@ -151,8 +166,9 @@ export default function ChlorineCalculator({ onBack }: Props) {
 
   const getCyaInput = (): number | null => {
     const cyaNum = parseNumber(cya);
-    if (cyaNum === null || cyaNum < 0) {
-      Alert.alert('Error', 'Please enter a valid CYA level (0 or more)');
+    const error = firstRangeError([['cya', cyaNum]]);
+    if (error || cyaNum === null) {
+      Alert.alert('Check Your Inputs', error ?? 'Please enter a CYA level.');
       return null;
     }
     return cyaNum;
@@ -203,10 +219,10 @@ export default function ChlorineCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>CYA Level for FC Recommendations</Text>
         
-        {!!cya && (
+        {prefilled('cya', cya) && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
-              📊 CYA auto-filled from latest log entry
+              📊 CYA auto-filled from your recent log
             </Text>
           </View>
         )}
@@ -216,7 +232,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={cya}
-            onChangeText={setCya}
+            onChangeText={edit(setCya)}
             keyboardType="numeric"
             placeholder="e.g., 50"
           />
@@ -235,10 +251,10 @@ export default function ChlorineCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Chlorine Levels</Text>
         
-        {!!(currentFC || cya) && (
+        {prefilled('fc', currentFC) && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
-              📊 Values auto-filled from latest log entry
+              📊 Values auto-filled from your recent log
             </Text>
           </View>
         )}
@@ -248,7 +264,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={currentFC}
-            onChangeText={setCurrentFC}
+            onChangeText={edit(setCurrentFC)}
             keyboardType="numeric"
             placeholder="e.g., 2.0"
           />
@@ -278,7 +294,7 @@ export default function ChlorineCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={bleachStrength}
-            onChangeText={setBleachStrength}
+            onChangeText={edit(setBleachStrength)}
             keyboardType="numeric"
             placeholder="6"
           />

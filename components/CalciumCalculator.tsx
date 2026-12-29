@@ -20,8 +20,9 @@ import {
   savePoolLog,
   createLogEntry,
   volumeInGallons,
+  LogEntry,
 } from '../utils/storage';
-import { parseNumber } from '../utils/parse';
+import { parseNumber, firstRangeError } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -34,6 +35,17 @@ export default function CalciumCalculator({ onBack }: Props) {
   const [poolType, setPoolType] = useState<'plaster' | 'vinyl' | 'fiberglass'>('plaster');
   const [result, setResult] = useState<ChemicalAddition | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Readings prefilled from the log; the notice shows only while a field still holds one
+  const [prefill, setPrefill] = useState<LogEntry['measurements']>({});
+  const prefilled = (key: keyof LogEntry['measurements'], value: string) =>
+    prefill[key] !== undefined && value === String(prefill[key]);
+
+  // Any input change clears the result, so a saved log entry always matches its inputs
+  const edit = (setter: (value: string) => void) => (value: string) => {
+    setter(value);
+    setResult(null);
+  };
 
   useEffect(() => {
     loadInitialData();
@@ -57,6 +69,7 @@ export default function CalciumCalculator({ onBack }: Props) {
 
       // Load latest measurements
       const latestMeasurements = await getLatestMeasurements();
+      setPrefill(latestMeasurements);
       if (latestMeasurements.ch !== undefined) {
         setCurrentCH(latestMeasurements.ch.toString());
       }
@@ -79,8 +92,9 @@ export default function CalciumCalculator({ onBack }: Props) {
     setTargetCH(value);
     
     // Save target value automatically
-    const numValue = parseFloat(value);
-    if (!isNaN(numValue) && numValue > 0) {
+    setResult(null);
+    const numValue = parseNumber(value);
+    if (numValue !== null && numValue > 0) {
       try {
         await saveTargetValue('ch', numValue);
       } catch (error) {
@@ -94,18 +108,18 @@ export default function CalciumCalculator({ onBack }: Props) {
     const currentCHNum = parseNumber(currentCH);
     const targetCHNum = parseNumber(targetCH);
 
-    if (vol === null || vol <= 0) {
+    if (vol === null) {
       Alert.alert('Pool Volume Needed', 'Set your pool volume in Pool Settings first.');
       return;
     }
 
-    if (currentCHNum === null || targetCHNum === null) {
-      Alert.alert('Error', 'Please fill in all fields with valid numbers');
-      return;
-    }
-
-    if (currentCHNum < 0 || targetCHNum <= 0) {
-      Alert.alert('Error', 'Please enter positive values');
+    const error = firstRangeError([
+      ['volume', vol],
+      ['ch', currentCHNum],
+      ['ch', targetCHNum],
+    ]);
+    if (error || currentCHNum === null || targetCHNum === null) {
+      Alert.alert('Check Your Inputs', error ?? 'Please fill in all fields.');
       return;
     }
 
@@ -243,10 +257,10 @@ export default function CalciumCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Calcium Hardness Levels</Text>
         
-        {!!currentCH && (
+        {prefilled('ch', currentCH) && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
-              📊 Current CH auto-filled from latest log entry
+              📊 Current CH auto-filled from your recent log
             </Text>
           </View>
         )}
@@ -256,7 +270,7 @@ export default function CalciumCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={currentCH}
-            onChangeText={setCurrentCH}
+            onChangeText={edit(setCurrentCH)}
             keyboardType="numeric"
             placeholder="e.g., 150"
           />

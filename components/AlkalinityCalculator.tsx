@@ -20,8 +20,9 @@ import {
   savePoolLog,
   createLogEntry,
   volumeInGallons,
+  LogEntry,
 } from '../utils/storage';
-import { parseNumber } from '../utils/parse';
+import { parseNumber, firstRangeError } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -33,6 +34,17 @@ export default function AlkalinityCalculator({ onBack }: Props) {
   const [targetTA, setTargetTA] = useState('');
   const [result, setResult] = useState<ChemicalAddition | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Readings prefilled from the log; the notice shows only while a field still holds one
+  const [prefill, setPrefill] = useState<LogEntry['measurements']>({});
+  const prefilled = (key: keyof LogEntry['measurements'], value: string) =>
+    prefill[key] !== undefined && value === String(prefill[key]);
+
+  // Any input change clears the result, so a saved log entry always matches its inputs
+  const edit = (setter: (value: string) => void) => (value: string) => {
+    setter(value);
+    setResult(null);
+  };
 
   useEffect(() => {
     loadInitialData();
@@ -48,6 +60,7 @@ export default function AlkalinityCalculator({ onBack }: Props) {
 
       // Load latest measurements
       const latestMeasurements = await getLatestMeasurements();
+      setPrefill(latestMeasurements);
       if (latestMeasurements.ta !== undefined) {
         setCurrentTA(latestMeasurements.ta.toString());
       }
@@ -70,8 +83,9 @@ export default function AlkalinityCalculator({ onBack }: Props) {
     setTargetTA(value);
     
     // Save target value automatically
-    const numValue = parseFloat(value);
-    if (!isNaN(numValue) && numValue > 0) {
+    setResult(null);
+    const numValue = parseNumber(value);
+    if (numValue !== null && numValue > 0) {
       try {
         await saveTargetValue('ta', numValue);
       } catch (error) {
@@ -85,18 +99,18 @@ export default function AlkalinityCalculator({ onBack }: Props) {
     const currentTANum = parseNumber(currentTA);
     const targetTANum = parseNumber(targetTA);
 
-    if (vol === null || vol <= 0) {
+    if (vol === null) {
       Alert.alert('Pool Volume Needed', 'Set your pool volume in Pool Settings first.');
       return;
     }
 
-    if (currentTANum === null || targetTANum === null) {
-      Alert.alert('Error', 'Please fill in all fields with valid numbers');
-      return;
-    }
-
-    if (currentTANum < 0 || targetTANum <= 0) {
-      Alert.alert('Error', 'Please enter positive values');
+    const error = firstRangeError([
+      ['volume', vol],
+      ['ta', currentTANum],
+      ['ta', targetTANum],
+    ]);
+    if (error || currentTANum === null || targetTANum === null) {
+      Alert.alert('Check Your Inputs', error ?? 'Please fill in all fields.');
       return;
     }
 
@@ -177,10 +191,10 @@ export default function AlkalinityCalculator({ onBack }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Alkalinity Levels</Text>
         
-        {!!currentTA && (
+        {prefilled('ta', currentTA) && (
           <View style={styles.prefillNotice}>
             <Text style={styles.prefillText}>
-              📊 Current TA auto-filled from latest log entry
+              📊 Current TA auto-filled from your recent log
             </Text>
           </View>
         )}
@@ -190,7 +204,7 @@ export default function AlkalinityCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={currentTA}
-            onChangeText={setCurrentTA}
+            onChangeText={edit(setCurrentTA)}
             keyboardType="numeric"
             placeholder="e.g., 60"
           />

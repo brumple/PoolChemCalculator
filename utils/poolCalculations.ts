@@ -20,6 +20,7 @@ export interface ChemicalAddition {
   amount: number;
   unit: string;
   instructions: string;
+  error?: string; // set when the inputs are inconsistent; amount is then meaningless
 }
 
 // Helper function to format dry chemical amounts in both oz and lbs
@@ -169,7 +170,8 @@ export function calculateAcidForPH(
       chemical: 'Muriatic Acid',
       amount: 0,
       unit: 'fl oz',
-      instructions: 'TA is too low for the entered CYA/borate level. Re-test TA and CYA before adding acid.'
+      instructions: '',
+      error: 'TA is too low for the entered CYA/borate level. Re-test TA and CYA before adding acid.'
     };
   }
 
@@ -215,7 +217,8 @@ export function calculateSodaAshForPH(
       chemical: 'Soda Ash',
       amount: 0,
       unit: 'oz',
-      instructions: 'TA is too low for the entered CYA/borate level. Raise TA with baking soda first, then retest pH.'
+      instructions: '',
+      error: 'TA is too low for the entered CYA/borate level. Raise TA with baking soda first, then retest pH.'
     };
   }
 

@@ -16,6 +16,7 @@ import {
   createLogEntry,
   LogEntry,
 } from '../utils/storage';
+import { isBlank, parseNumber, rangeError } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -214,15 +215,18 @@ function AddLogModal({ visible, onClose, onSave }: AddLogModalProps) {
 
   const handleSave = () => {
     const parsedMeasurements: LogEntry['measurements'] = {};
-    
-    Object.entries(measurements).forEach(([key, value]) => {
-      if (value.trim()) {
-        const numValue = parseFloat(value);
-        if (!isNaN(numValue)) {
-          parsedMeasurements[key as keyof typeof measurements] = numValue;
-        }
+
+    for (const [key, value] of Object.entries(measurements)) {
+      if (isBlank(value)) continue;
+      const field = key as keyof typeof measurements;
+      const numValue = parseNumber(value);
+      const error = rangeError(field, numValue);
+      if (error || numValue === null) {
+        Alert.alert('Check Your Readings', error ?? `Invalid value: ${value}`);
+        return;
       }
-    });
+      parsedMeasurements[field] = numValue;
+    }
 
     if (Object.keys(parsedMeasurements).length === 0 && !notes.trim()) {
       Alert.alert('Error', 'Please enter at least one measurement or note');

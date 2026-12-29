@@ -108,10 +108,15 @@ export async function deletePoolLog(logId: string): Promise<void> {
   }
 }
 
-// Get the most recent value of each measurement, for prefilling
-export async function getLatestMeasurements(): Promise<LogEntry['measurements']> {
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Get the most recent value of each measurement, for prefilling. Readings
+// older than maxAgeDays are ignored: pool chemistry changes quickly, and a
+// stale pH or TA reading would give a wrong dose.
+export async function getLatestMeasurements(maxAgeDays: number = 7): Promise<LogEntry['measurements']> {
   try {
-    const logs = await getPoolLogs(); // newest first
+    const cutoff = Date.now() - maxAgeDays * DAY_MS;
+    const logs = (await getPoolLogs()).filter(log => log.timestamp >= cutoff); // newest first
     const latest: LogEntry['measurements'] = {};
     for (const log of logs) {
       for (const [key, value] of Object.entries(log.measurements ?? {})) {

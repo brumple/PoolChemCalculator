@@ -13,6 +13,7 @@ import {
   calculateRoundVolume,
   calculateOvalVolume,
 } from '../utils/poolCalculations';
+import { parseNumber } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -28,8 +29,8 @@ export default function VolumeCalculator({ onBack }: Props) {
   const [result, setResult] = useState<number | null>(null);
 
   const handleCalculate = () => {
-    const shallowEndNum = parseFloat(shallowEnd);
-    const deepEndNum = parseFloat(deepEnd);
+    const shallowEndNum = parseNumber(shallowEnd);
+    const deepEndNum = parseNumber(deepEnd);
 
     if (!shallowEndNum || !deepEndNum) {
       Alert.alert('Error', 'Please enter shallow and deep end depths');
@@ -46,8 +47,8 @@ export default function VolumeCalculator({ onBack }: Props) {
 
     switch (poolShape) {
       case 'rectangular':
-        const lengthNum = parseFloat(length);
-        const widthNum = parseFloat(width);
+        const lengthNum = parseNumber(length);
+        const widthNum = parseNumber(width);
         if (!lengthNum || !widthNum) {
           Alert.alert('Error', 'Please enter length and width');
           return;
@@ -60,7 +61,7 @@ export default function VolumeCalculator({ onBack }: Props) {
         break;
 
       case 'round':
-        const diameterNum = parseFloat(diameter);
+        const diameterNum = parseNumber(diameter);
         if (!diameterNum) {
           Alert.alert('Error', 'Please enter diameter');
           return;
@@ -73,8 +74,8 @@ export default function VolumeCalculator({ onBack }: Props) {
         break;
 
       case 'oval':
-        const lengthNumOval = parseFloat(length);
-        const widthNumOval = parseFloat(width);
+        const lengthNumOval = parseNumber(length);
+        const widthNumOval = parseNumber(width);
         if (!lengthNumOval || !widthNumOval) {
           Alert.alert('Error', 'Please enter length and width');
           return;
@@ -238,7 +239,7 @@ export default function VolumeCalculator({ onBack }: Props) {
           <Text style={styles.hint}>
             Average depth will be calculated: {
               shallowEnd && deepEnd 
-                ? `(${shallowEnd} + ${deepEnd}) ÷ 2 = ${((parseFloat(shallowEnd) + parseFloat(deepEnd)) / 2).toFixed(1)} feet`
+                ? `(${shallowEnd} + ${deepEnd}) ÷ 2 = ${(((parseNumber(shallowEnd) ?? 0) + (parseNumber(deepEnd) ?? 0)) / 2).toFixed(1)} feet`
                 : '(shallow + deep) ÷ 2'
             }
           </Text>

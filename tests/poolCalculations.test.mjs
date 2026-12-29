@@ -77,3 +77,9 @@ test('CSI: typical balanced water is near 0', () => {
   assert.ok(calculateCSI(7.5, 80, 300, 40, 80, 3500) < calculateCSI(7.5, 80, 300, 40, 80, 0), 'salt lowers CSI');
   assert.ok(Number.isNaN(calculateCSI(7.5, 10, 300, 100, 80)), 'TA below CYA contribution');
 });
+
+test('inconsistent TA/CYA returns an explicit error', () => {
+  assert.ok(calculateAcidForPH(7.8, 7.5, 10000, 10, 100).error);
+  assert.ok(calculateSodaAshForPH(7.2, 7.5, 10000, 10, 100).error);
+  assert.equal(calculateAcidForPH(7.8, 7.5, 10000, 100, 40).error, undefined);
+});

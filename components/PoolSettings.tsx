@@ -8,7 +8,8 @@ import {
   StyleSheet,
   Alert,
 } from 'react-native';
-import { getPoolSettings, savePoolSettings, PoolSettings } from '../utils/storage';
+import { getPoolSettings, savePoolSettings, PoolSettings, volumeInGallons } from '../utils/storage';
+import { parseNumber, rangeError } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -40,10 +41,12 @@ export default function PoolSettingsComponent({ onBack }: Props) {
   };
 
   const handleSave = async () => {
-    const volumeNum = parseFloat(volume);
-    
-    if (!volumeNum || volumeNum <= 0) {
-      Alert.alert('Error', 'Please enter a valid pool volume');
+    const volumeNum = parseNumber(volume);
+    // Range limits are in gallons; convert liters before checking
+    const gallons = volumeNum === null ? null : volumeInGallons({ poolType, volume: volumeNum, units });
+    const error = rangeError('volume', gallons);
+    if (error || volumeNum === null) {
+      Alert.alert('Check Pool Volume', error ?? 'Please enter your pool volume.');
       return;
     }
 

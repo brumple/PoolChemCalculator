@@ -13,7 +13,7 @@ import {
   ChemicalAddition,
 } from '../utils/poolCalculations';
 import { getPoolSettings, getLatestMeasurements, volumeInGallons } from '../utils/storage';
-import { parseNumber } from '../utils/parse';
+import { parseNumber, firstRangeError } from '../utils/parse';
 
 interface Props {
   onBack: () => void;
@@ -27,30 +27,47 @@ export default function SaltCalculator({ onBack }: Props) {
   const [result, setResult] = useState<ChemicalAddition | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    // Prefill only fields the user hasn't typed into while storage was loading
+    const fillIfEmpty = (setter: React.Dispatch<React.SetStateAction<string>>, value: number) =>
+      setter(previous => (previous === '' ? value.toString() : previous));
+
     (async () => {
       const settings = await getPoolSettings();
+      if (cancelled) return;
       if (settings) {
-        setVolume(Math.round(volumeInGallons(settings)).toString());
+        fillIfEmpty(setVolume, Math.round(volumeInGallons(settings)));
       }
       const latest = await getLatestMeasurements();
+      if (cancelled) return;
       if (latest.salt !== undefined) {
-        setCurrentSalt(latest.salt.toString());
+        fillIfEmpty(setCurrentSalt, latest.salt);
       }
     })().catch((error) => console.error('Error loading initial data:', error));
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // Any input change clears the result
+  const edit = (setter: (value: string) => void) => (value: string) => {
+    setter(value);
+    setResult(null);
+  };
 
   const handleCalculate = () => {
     const vol = parseNumber(volume);
     const currentSaltNum = parseNumber(currentSalt);
     const targetSaltNum = parseNumber(targetSalt);
 
-    if (vol === null || currentSaltNum === null || targetSaltNum === null) {
-      Alert.alert('Error', 'Please fill in all fields with valid numbers');
-      return;
-    }
-
-    if (vol <= 0 || currentSaltNum < 0 || targetSaltNum <= 0) {
-      Alert.alert('Error', 'Please enter positive values');
+    const error = firstRangeError([
+      ['volume', vol],
+      ['salt', currentSaltNum],
+      ['salt', targetSaltNum],
+    ]);
+    if (error || vol === null || currentSaltNum === null || targetSaltNum === null) {
+      Alert.alert('Check Your Inputs', error ?? 'Please fill in all fields.');
       return;
     }
 
@@ -79,6 +96,7 @@ export default function SaltCalculator({ onBack }: Props) {
 
   const setRecommendedSalt = (salt: number) => {
     setTargetSalt(salt.toString());
+    setResult(null);
   };
 
   const getGeneratorInfo = () => {
@@ -113,7 +131,7 @@ export default function SaltCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={volume}
-            onChangeText={setVolume}
+            onChangeText={edit(setVolume)}
             keyboardType="numeric"
             placeholder="e.g., 20000"
           />
@@ -139,7 +157,7 @@ export default function SaltCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={currentSalt}
-            onChangeText={setCurrentSalt}
+            onChangeText={edit(setCurrentSalt)}
             keyboardType="numeric"
             placeholder="e.g., 2800"
           />
@@ -150,7 +168,7 @@ export default function SaltCalculator({ onBack }: Props) {
           <TextInput
             style={styles.input}
             value={targetSalt}
-            onChangeText={setTargetSalt}
+            onChangeText={edit(setTargetSalt)}
             keyboardType="numeric"
             placeholder="3200"
           />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
   StyleSheet,
@@ -6,7 +6,7 @@ import {
   View,
   ScrollView,
   TouchableOpacity,
-  Alert,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import ChlorineCalculator from './components/ChlorineCalculator';
@@ -99,6 +99,16 @@ const calculators = [
 
 export default function App() {
   const [currentCalculator, setCurrentCalculator] = useState<CalculatorType>('home');
+
+  // Android back button returns to the home screen instead of closing the app
+  useEffect(() => {
+    if (currentCalculator === 'home') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setCurrentCalculator('home');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [currentCalculator]);
 
   const renderCalculator = () => {
     switch (currentCalculator) {
